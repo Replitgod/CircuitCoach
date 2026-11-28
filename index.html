@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CircuitCoach</title>
+  <meta name="description" content="Probe a broken voltage divider, diagnose the bad part, replace it, and measure the output to prove the repair." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230F766E'/%3E%3Cpath d='M6 16h5l2-5 3 10 3-10 2 5h5' stroke='%23fff' stroke-width='2' fill='none' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <!-- fonts are local (vendor/fonts), so the page makes no outside requests -->
+  <link rel="preload" href="vendor/fonts/bricolage-grotesque-latin-opsz-normal.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }
+  </script>
+  <script>
+    // Lets the CSS tell "JavaScript is running" apart from "it isn't" (see .world-fallback).
+    document.documentElement.classList.add("js");
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#bench">Skip to the bench</a>
+
+  <!-- app.js removes this as soon as the bench is running. If it's still here after a few
+       seconds, CSS shows it, so a page that failed to start says so instead of sitting there. -->
+  <p class="boot-notice" id="boot-notice" role="alert">The bench didn't start. Open CircuitCoach through a local server (see Quick setup in the README) instead of double-clicking index.html, and check that JavaScript is turned on.</p>
+
+  <main>
+    <!-- ============ the 3D world: opening screen + four chapters ============ -->
+    <section class="world" id="top" aria-labelledby="hero-title">
+      <div class="world-stage" data-phase="intro">
+        <canvas class="world-canvas" aria-hidden="true"></canvas>
+
+        <!-- shown instead of the canvas when WebGL isn't available -->
+        <div class="world-fallback" aria-hidden="true">
+          <div class="model-tilt">
+            <div class="model-spin">
+              <div class="model model-flat" data-step="1">
+                <div class="model-shadow"></div>
+                <div class="model-card"></div>
+                <svg class="model-layer l-wires" viewBox="0 0 400 300">
+                  <path d="M80 132 V60 H280 V82" /><path d="M280 138 V162" /><path d="M280 150 H350" /><path d="M280 218 V240 H80 V156" />
+                  <circle cx="280" cy="150" r="2.5" />
+                </svg>
+                <svg class="model-layer l-flow" viewBox="0 0 400 300">
+                  <path d="M80 132 V60 H280 V82" /><path d="M280 138 V162" /><path d="M280 218 V240 H80 V156" />
+                </svg>
+                <svg class="model-layer l-parts" viewBox="0 0 400 300">
+                  <g class="m-battery"><path d="M62 132 H98 M62 148 H98" /><path class="thick" d="M71 140 H89 M71 156 H89" /></g>
+                  <path class="m-r1" d="M280 82 l8 4 l-16 8 l16 8 l-16 8 l16 8 l-16 8 l16 8 l-8 4" />
+                  <path class="m-r2" d="M280 162 l8 4 l-16 8 l16 8 l-16 8 l16 8 l-16 8 l16 8 l-8 4" />
+                  <text class="m-ref" x="52" y="144" text-anchor="end">BT1</text><text class="m-val" x="52" y="158" text-anchor="end">9 V</text>
+                  <text class="m-ref" x="298" y="106">R1</text><text class="m-val" x="298" y="120">100 Ω</text>
+                  <text class="m-ref" x="298" y="186">R2</text><text class="m-val" x="298" y="200">200 Ω</text>
+                  <text class="m-new" x="262" y="194" text-anchor="end">new</text>
+                </svg>
+                <svg class="model-layer l-nodes" viewBox="0 0 400 300">
+                  <g class="m-node" data-node="A"><circle cx="180" cy="60" r="5" /><text x="180" y="84">A</text></g>
+                  <g class="m-node" data-node="B"><circle cx="350" cy="150" r="5" /><text x="350" y="174">B</text></g>
+                  <g class="m-node" data-node="C"><circle cx="180" cy="240" r="5" /><text x="180" y="264">C</text></g>
+                </svg>
+                <svg class="model-layer l-probes" viewBox="0 0 400 300">
+                  <g class="m-probe m-probe-black" transform="translate(180 240)"><g transform="rotate(-22)"><line y2="-16" /><rect x="-2.6" y="-42" width="5.2" height="26" rx="2.6" /></g></g>
+                  <g class="m-probe m-probe-red" transform="translate(180 60)"><g transform="rotate(22)"><line y2="-16" /><rect x="-2.6" y="-42" width="5.2" height="26" rx="2.6" /></g></g>
+                </svg>
+                <div class="model-chip">
+                  <span class="chip-pair">A → C</span>
+                  <span class="chip-value">9.00 V</span>
+                  <span class="chip-note">battery is fine</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <svg class="callout-lines" aria-hidden="true"></svg>
+        <div class="callouts" aria-hidden="true">
+          <span class="callout" data-anchor="A">A</span>
+          <span class="callout" data-anchor="B">B</span>
+          <span class="callout" data-anchor="C">C</span>
+          <span class="callout" data-anchor="battery">9.00 V</span>
+        </div>
+        <p class="sr-only">A 3D voltage divider: a 9 V battery, R1 and R2 floating apart over a misty landscape. Scrolling pulls the board together and moves the red and black probes onto points A, B and C.</p>
+
+        <div class="hud hud-tl">
+          <h1 class="wordmark" id="hero-title">CircuitCoach</h1>
+          <p>// Voltage Divider Lab</p>
+          <p>Built by Nikhil, Arjun &amp; Sid</p>
+        </div>
+        <div class="hud hud-tr">
+          <h2 class="hud-title"><span aria-hidden="true">/////// </span>Mission Brief</h2>
+          <p>Each board has one bad part and a 9 V supply.</p>
+          <p>Put the red and black probes on A, B or C.</p>
+          <p>Read the meter, name the fault, swap the part.</p>
+          <p>It only counts when B to C reads 6.00 V.</p>
+        </div>
+        <div class="hud hud-bl">
+          <a class="hud-link" href="#story">Scroll to Inspect ↓</a>
+          <button type="button" class="hud-link sound-toggle" id="sound-toggle" aria-pressed="false">Sound: Off</button>
+        </div>
+        <div class="hud hud-br">
+          <span class="hud-note">3D Orbit: Drag</span>
+          <a class="hud-link hud-enter" href="#bench">Enter Workbench →</a>
+        </div>
+
+        <p class="world-readout" aria-hidden="true"><span id="world-readout-pair">A → C</span><span id="world-readout">9.00 V</span></p>
+      </div>
+
+      <div class="world-intro" aria-hidden="true"></div>
+
+      <div class="chapters" id="story" aria-labelledby="story-title">
+        <h2 class="sr-only" id="story-title">How to find the fault, in four moves</h2>
+        <article class="chapter chapter-left" data-step="1">
+          <p class="chapter-no">01 / NOMINAL 9.00 V</p>
+          <h3 data-split>Start at the source.</h3>
+          <p>Clip black to C and touch red to A. A full 9 volts means the battery is fine, so the problem is somewhere in the divider.</p>
+        </article>
+        <article class="chapter chapter-right" data-step="2">
+          <p class="chapter-no">02 / OVER-VOLTAGE 8.00 V</p>
+          <h3 data-split>Then check the middle.</h3>
+          <p>B should sit at two thirds of the supply, which is 6 volts. This board reads 8, so R2 is taking more than its share.</p>
+        </article>
+        <article class="chapter chapter-left" data-step="3">
+          <p class="chapter-no">03 / POLARITY -8.00 V</p>
+          <h3 data-split>Flip the leads, on purpose.</h3>
+          <p>Swap red and black and the reading turns into -8.00. Nothing broke. The sign tells you which lead is on the higher point.</p>
+        </article>
+        <article class="chapter chapter-right" data-step="4">
+          <p class="chapter-no">04 / CALIBRATION 6.00 V</p>
+          <h3 data-split>Swap it, then prove it.</h3>
+          <p>Diagnose R2, put in a 200 Ω part, and measure B to C again. The mission only counts once the meter shows 6.00.</p>
+          <a class="btn btn-primary btn-inline" href="#bench">Try it yourself</a>
+        </article>
+      </div>
+
+      <div class="world-outro" aria-hidden="true"></div>
+    </section>
+
+    <!-- ============ the bench ============ -->
+    <section class="bench" id="bench" aria-labelledby="bench-title">
+      <div class="bench-intro">
+        <h2 id="bench-title" data-split>Your turn.</h2>
+        <p>Three broken boards, then 28 practice faults if you want more. A mission only counts when you've named the bad part, swapped it, and measured 6.00 V across the output.</p>
+      </div>
+
+      <div class="topbar">
+        <div class="topbar-inner">
+          <nav class="tabs" aria-labelledby="tickets-heading">
+            <h3 class="sr-only" id="tickets-heading">Choose a mission</h3>
+            <ol class="ticket-list" id="mission-tabs"></ol>
+          </nav>
+
+          <div class="progress">
+            <button type="button" class="btn btn-quiet btn-small drawer-btn" id="guide-btn" aria-haspopup="dialog" aria-controls="guide-drawer">Guide <kbd>?</kbd></button>
+            <button type="button" class="btn btn-quiet btn-small drawer-btn" id="specs-btn" aria-haspopup="dialog" aria-controls="specs-drawer">Specs <kbd>S</kbd></button>
+            <span class="progress-pill">
+              <span class="progress-leds" id="progress-leds" aria-hidden="true"></span>
+              <span id="progress-text">0 of 3 missions completed.</span>
+            </span>
+            <span class="done-badge" id="done-badge" hidden>Bench cleared</span>
+          </div>
+        </div>
+      </div>
+
+      <dialog class="sheet" id="guide-drawer" aria-labelledby="how-to-title">
+        <div class="sheet-inner how-to">
+          <div class="sheet-head">
+            <p class="sheet-kicker">Guide</p>
+            <button type="button" class="icon-btn sheet-close" aria-label="Close the guide">×</button>
+          </div>
+          <h3 id="how-to-title">How to play</h3>
+          <ol class="how-to-steps">
+            <li>Read the expected circuit behavior.</li>
+            <li>Choose red and black probe points.</li>
+            <li>Measure and compare readings with expectations.</li>
+            <li>Submit a diagnosis.</li>
+            <li>Replace the faulty component.</li>
+            <li>Measure the output again to verify the repair.</li>
+          </ol>
+          <p class="sheet-tip">Press <kbd>?</kbd> any time to open this, and <kbd>Esc</kbd> to close it.</p>
+        </div>
+      </dialog>
+
+      <dialog class="sheet" id="specs-drawer" aria-labelledby="reference-title">
+        <div class="sheet-inner reference">
+          <div class="sheet-head">
+            <p class="sheet-kicker">Specs</p>
+            <button type="button" class="icon-btn sheet-close" aria-label="Close the specs">×</button>
+          </div>
+          <h3 id="reference-title">Circuit reference</h3>
+          <dl class="reference-list">
+            <div><dt>A</dt><dd>Battery positive.</dd></div>
+            <div><dt>B</dt><dd>Junction between resistors.</dd></div>
+            <div><dt>C</dt><dd>Battery negative, defined as 0 V.</dd></div>
+            <div class="ref-gap"><dt>Intended battery</dt><dd class="mono">9 V</dd></div>
+            <div><dt>Intended R1</dt><dd class="mono">100 Ω</dd></div>
+            <div><dt>Intended R2</dt><dd class="mono">200 Ω</dd></div>
+            <div><dt>Expected B-to-C output</dt><dd class="mono">6 V</dd></div>
+          </dl>
+          <p class="sheet-tip">Press <kbd>S</kbd> any time to open this, and <kbd>Esc</kbd> to close it.</p>
+        </div>
+      </dialog>
+
+      <p class="storage-notice" id="storage-notice" role="status" hidden></p>
+
+      <div class="layout">
+        <div class="status-strip" aria-label="Mission status">
+          <div class="status-cell">
+            <span class="status-label">Stage</span>
+            <span class="stage" id="stage" data-stage="investigating" role="status">Investigating</span>
+          </div>
+          <div class="status-cell">
+            <span class="status-label">Latest reading</span>
+            <span class="latest-reading" id="latest-reading">Nothing measured yet.</span>
+          </div>
+          <div class="status-cell status-wide">
+            <span class="status-label">Latest action</span>
+            <span class="latest-action" id="latest-action" aria-live="polite">Mission loaded. Start by measuring.</span>
+          </div>
+        </div>
+
+        <!-- left: the mission, the circuit, the timeline -->
+        <section class="mission" aria-labelledby="mission-title">
+          <div class="mission-head">
+            <div>
+              <p class="sr-only" id="mission-kicker">Mission 1 of 3</p>
+              <h3 class="mission-title" id="mission-title">Output Too High</h3>
+            </div>
+            <div class="practice-bar" id="practice-bar" hidden>
+              <span class="streak" id="streak-text">Streak 0</span>
+              <button type="button" class="btn btn-quiet btn-small" id="new-fault-btn">New random fault</button>
+            </div>
+          </div>
+          <p class="mission-desc" id="mission-desc"></p>
+
+          <div class="card canvas">
+            <div class="canvas-head">
+              <p class="canvas-hint"><span class="hint-badge">Click nodes to probe</span> Click a part to inspect it.</p>
+              <div class="lead-toggle" role="radiogroup" aria-labelledby="lead-toggle-label">
+                <span id="lead-toggle-label">Active lead</span>
+                <label class="is-red"><input type="radio" name="active-lead" value="red" checked /><span>Red</span></label>
+                <label class="is-black"><input type="radio" name="active-lead" value="black" /><span>Black</span></label>
+              </div>
+            </div>
+
+            <svg class="schematic" id="pcb" viewBox="0 0 560 350" role="group" aria-label="Voltage divider schematic with measurement points A, B and C">
+              <g class="wires" aria-hidden="true">
+                <path d="M100 160 V70 H360 V96" />
+                <path d="M360 152 V208" />
+                <path d="M360 180 H470" />
+                <path d="M360 264 V290 H100 V184" />
+                <circle class="junction" cx="360" cy="180" r="3" />
+                <path class="gnd" d="M160 290 V301 M150 301 H170 M154 306 H166 M158 311 H162" />
+              </g>
+
+              <g class="flow" aria-hidden="true">
+                <path d="M100 160 V70 H360 V96" />
+                <path d="M360 152 V208" />
+                <path d="M360 264 V290 H100 V184" />
+              </g>
+
+              <g id="battery" class="part" data-part="battery" role="button" tabindex="0" aria-label="Inspect the battery, BT1">
+                <rect class="part-hit" x="30" y="148" width="106" height="46" rx="4" />
+                <path class="sym" d="M82 160 H118 M82 176 H118" />
+                <path class="sym thick" d="M91 168 H109 M91 184 H109" />
+                <text class="sym-mark" x="124" y="158">+</text>
+                <text class="fresh" x="124" y="210">new</text>
+              </g>
+              <text class="ref" x="70" y="170" text-anchor="end">BT1</text>
+              <text class="val" x="70" y="186" text-anchor="end">9 V</text>
+
+              <g id="r1" class="part" data-part="r1" role="button" tabindex="0" aria-label="Inspect R1">
+                <rect class="part-hit" x="342" y="92" width="110" height="64" rx="4" />
+                <path class="sym" d="M360 96 l9 4 l-18 8 l18 8 l-18 8 l18 8 l-18 8 l18 8 l-9 4" />
+                <text class="fresh" x="336" y="128" text-anchor="end">new</text>
+              </g>
+              <text class="ref" x="382" y="118">R1</text>
+              <text class="val" x="382" y="133">100 Ω</text>
+              <text class="drop" id="drop-r1" x="382" y="149">ΔV 3.00 V</text>
+
+              <g id="r2" class="part" data-part="r2" role="button" tabindex="0" aria-label="Inspect R2">
+                <rect class="part-hit" x="342" y="204" width="110" height="64" rx="4" />
+                <path class="sym" d="M360 208 l9 4 l-18 8 l18 8 l-18 8 l18 8 l-18 8 l18 8 l-9 4" />
+                <text class="fresh" x="336" y="240" text-anchor="end">new</text>
+              </g>
+              <text class="ref" x="382" y="230">R2</text>
+              <text class="val" x="382" y="245">200 Ω</text>
+              <text class="drop" id="drop-r2" x="382" y="261">ΔV 6.00 V</text>
+
+              <g class="tp" data-point="A" data-x="220" data-y="70" data-name="battery +" tabindex="0" role="button">
+                <circle class="tp-hit" cx="220" cy="70" r="20" />
+                <circle class="tp-pulse" cx="220" cy="70" r="7" />
+                <circle class="tp-pad" cx="220" cy="70" r="5.5" />
+                <text class="tp-label" x="220" y="98" text-anchor="middle"><tspan class="tp-letter">A</tspan><tspan class="tp-sub" dx="5">batt +</tspan></text>
+              </g>
+
+              <g class="tp" data-point="B" data-x="470" data-y="180" data-name="R1/R2 junction" tabindex="0" role="button">
+                <circle class="tp-hit" cx="470" cy="180" r="20" />
+                <circle class="tp-pulse" cx="470" cy="180" r="7" />
+                <circle class="tp-pad" cx="470" cy="180" r="5.5" />
+                <text class="tp-label" x="470" y="208" text-anchor="middle"><tspan class="tp-letter">B</tspan><tspan class="tp-sub" dx="5">R1/R2</tspan></text>
+              </g>
+
+              <g class="tp" data-point="C" data-x="220" data-y="290" data-name="battery −" tabindex="0" role="button">
+                <circle class="tp-hit" cx="220" cy="290" r="20" />
+                <circle class="tp-pulse" cx="220" cy="290" r="7" />
+                <circle class="tp-pad" cx="220" cy="290" r="5.5" />
+                <text class="tp-label" x="220" y="320" text-anchor="middle"><tspan class="tp-letter">C</tspan><tspan class="tp-sub" dx="5">batt −</tspan></text>
+              </g>
+
+              <g id="black-probe" class="probe" aria-hidden="true">
+                <g transform="rotate(-22)">
+                  <line x1="0" y1="0" x2="0" y2="-18" stroke="#A8A29E" stroke-width="1.5" />
+                  <rect x="-3" y="-48" width="6" height="30" rx="3" fill="#1C1917" />
+                </g>
+              </g>
+              <g id="red-probe" class="probe" aria-hidden="true">
+                <g transform="rotate(22)">
+                  <line x1="0" y1="0" x2="0" y2="-18" stroke="#A8A29E" stroke-width="1.5" />
+                  <rect x="-3" y="-48" width="6" height="30" rx="3" fill="#DC2626" />
+                </g>
+              </g>
+            </svg>
+          </div>
+
+          <section class="card inspector" id="inspector" aria-labelledby="inspector-name" hidden>
+            <div class="inspector-head">
+              <div>
+                <h4 id="inspector-name">R1</h4>
+                <p class="inspector-rating" id="inspector-rating">100 Ω carbon film</p>
+              </div>
+              <button type="button" class="icon-btn" id="inspector-close" aria-label="Close the inspector">×</button>
+            </div>
+            <p class="inspector-role" id="inspector-role"></p>
+            <button type="button" class="btn btn-primary btn-inline" id="inspector-swap">Swap this component</button>
+          </section>
+
+          <section class="card log" aria-labelledby="log-heading">
+            <div class="card-head">
+              <h4 id="log-heading">Measurement history</h4>
+              <span class="log-count" id="log-count">0 readings</span>
+            </div>
+            <p class="log-empty" id="history-empty">Nothing measured yet. Click a node on the circuit and the reading lands here.</p>
+            <ol class="log-list" id="history"></ol>
+          </section>
+        </section>
+
+        <!-- right: meter, review, diagnose and repair -->
+        <div class="side">
+          <section class="card meter" aria-labelledby="meter-heading">
+            <div class="card-head">
+              <h4 id="meter-heading">Multimeter</h4>
+              <span class="lcd-annun" aria-hidden="true"><span class="on">DC</span><span id="lcd-hold">HOLD</span></span>
+            </div>
+
+            <div class="lcd is-idle" id="lcd">
+              <div class="lcd-digits"><span id="meter-reading">--.--</span><span class="lcd-unit">V</span></div>
+              <div class="lcd-bar" aria-hidden="true"><div class="lcd-bar-fill" id="lcd-bar"></div></div>
+            </div>
+
+            <p class="meter-note" id="meter-note" hidden></p>
+            <p class="probe-label" id="probe-label">Red on A, black on C. Press Measure.</p>
+
+            <dl class="readout-meta">
+              <div><dt>Target</dt><dd class="mono">B → C = 6.00 V</dd></div>
+              <div><dt>Output</dt><dd class="status"><span class="led" id="status-led"></span><span id="status-text">waiting</span></dd></div>
+            </dl>
+
+            <div class="leads">
+              <fieldset class="lead lead-red">
+                <legend><span class="lead-dot" aria-hidden="true"></span>Red probe</legend>
+                <div class="seg">
+                  <label><input type="radio" name="red-point" value="A" /><span>A</span></label>
+                  <label><input type="radio" name="red-point" value="B" /><span>B</span></label>
+                  <label><input type="radio" name="red-point" value="C" /><span>C</span></label>
+                </div>
+              </fieldset>
+              <fieldset class="lead lead-black">
+                <legend><span class="lead-dot" aria-hidden="true"></span>Black probe</legend>
+                <div class="seg">
+                  <label><input type="radio" name="black-point" value="A" /><span>A</span></label>
+                  <label><input type="radio" name="black-point" value="B" /><span>B</span></label>
+                  <label><input type="radio" name="black-point" value="C" /><span>C</span></label>
+                </div>
+              </fieldset>
+            </div>
+
+            <button type="button" id="measure-btn" class="btn btn-primary">Measure</button>
+            <p class="sr-only" id="meter-live" aria-live="polite"></p>
+          </section>
+
+          <!-- appears once all three conditions are met -->
+          <section class="card review" id="review" aria-labelledby="review-title" tabindex="-1" hidden>
+            <p class="review-kicker">Mission complete</p>
+            <h4 id="review-title">Mission review</h4>
+            <dl class="review-list">
+              <div><dt>Fault identified</dt><dd id="review-fault"></dd></div>
+              <div><dt>Repair performed</dt><dd id="review-repair"></dd></div>
+              <div><dt>Measurements taken</dt><dd id="review-measurements"></dd></div>
+              <div><dt>Hints used</dt><dd id="review-hints"></dd></div>
+              <div><dt>Why the repair worked</dt><dd id="review-explanation"></dd></div>
+            </dl>
+            <div class="telemetry" id="review-telemetry"></div>
+            <button type="button" class="next-btn" id="review-next">Next</button>
+          </section>
+
+          <section class="card parts" aria-labelledby="parts-heading">
+            <h4 id="parts-heading">Diagnose and repair</h4>
+
+            <ol class="conditions" id="conditions" aria-label="What's left to finish this mission">
+              <li data-cond="diagnosis"><span class="cond-mark" aria-hidden="true"></span>Correct diagnosis submitted</li>
+              <li data-cond="repaired"><span class="cond-mark" aria-hidden="true"></span>Circuit back to its intended values</li>
+              <li data-cond="verified"><span class="cond-mark" aria-hidden="true"></span>Output measured after the repair</li>
+            </ol>
+
+            <fieldset class="choice" id="diagnosis-picker">
+              <legend>What do you think is faulty?</legend>
+              <div class="choice-row">
+                <label><input type="radio" name="diagnosis" value="battery" /><span>Battery</span></label>
+                <label><input type="radio" name="diagnosis" value="r1" /><span>R1</span></label>
+                <label><input type="radio" name="diagnosis" value="r2" /><span>R2</span></label>
+              </div>
+            </fieldset>
+            <button type="button" id="diagnosis-btn" class="btn btn-primary">Submit diagnosis</button>
+            <p class="inline-feedback" id="diagnosis-feedback" role="status" aria-live="polite" hidden></p>
+
+            <fieldset class="drawers" id="component-picker">
+              <legend>Replace a component</legend>
+              <label class="drawer">
+                <input type="radio" name="component" value="battery" />
+                <span class="drawer-label">Battery</span>
+                <span class="drawer-tag">9 V</span>
+              </label>
+              <label class="drawer">
+                <input type="radio" name="component" value="r1" />
+                <span class="drawer-label">R1</span>
+                <span class="drawer-tag">100 Ω</span>
+              </label>
+              <label class="drawer">
+                <input type="radio" name="component" value="r2" />
+                <span class="drawer-label">R2</span>
+                <span class="drawer-tag">200 Ω</span>
+              </label>
+            </fieldset>
+
+            <button type="button" id="replace-btn" class="btn btn-primary">Replace component</button>
+            <div id="feedback-box" class="feedback" role="status" aria-live="polite" hidden></div>
+
+            <div class="parts-actions">
+              <button type="button" id="hint-btn" class="btn btn-quiet" aria-controls="hint-list">Stuck? Get a hint</button>
+              <button type="button" id="reset-btn" class="btn btn-quiet">Reset mission</button>
+            </div>
+
+            <ol id="hint-list" class="hints" hidden></ol>
+          </section>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-top">
+      <p class="footer-word">CircuitCoach</p>
+      <a class="footer-up" href="#top">Back to the top</a>
+    </div>
+    <dl class="footer-credits">
+      <div><dt>Nikhil</dt><dd>Wrote the circuit math and the fault generator.</dd></div>
+      <div><dt>Arjun</dt><dd>Built the page and animated everything that moves.</dd></div>
+      <div><dt>Sid</dt><dd>Wrote the missions and hints, then 296 checks to try to break them.</dd></div>
+    </dl>
+    <div class="footer-bottom">
+      <span>Made for EE-101, fall 2026. Page last changed <time id="last-changed">recently</time>.</span>
+      <button type="button" class="link-btn" id="clear-progress">Clear saved progress</button>
+    </div>
+  </footer>
+
+  <!-- local copies so the demo works without internet; story.js skips motion if they fail to load -->
+  <script src="vendor/gsap.min.js" defer></script>
+  <script src="vendor/ScrollTrigger.min.js" defer></script>
+  <script src="vendor/SplitText.min.js" defer></script>
+  <script type="module" src="app.js"></script>
+  <script type="module" src="story.js"></script>
+</body>
+</html>
