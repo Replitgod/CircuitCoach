@@ -106,6 +106,7 @@ Both exit with code 1 if anything fails. You need Node 18 or newer. The browser 
 
 ## Team
 
+- **Karthik:** Captain of the team, planned out the project including the idea, assigned roles, and assisted in coding all parts
 - **Nikhil:** circuit physics, input checks, telemetry, practice faults, the verification record, and the 3D story data.
 - **Arjun:** the interface, the SVG schematic, the 3D world and scroll chapters, the drawers, accessibility and the responsive layout.
 - **Sid:** missions, hints and the finishing rules, the bench logic in `app.js`, saved progress, sound, and all of the testing.
